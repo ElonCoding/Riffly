@@ -17,6 +17,10 @@ import { removeCommandData } from './remove.js';
 import { clearCommandData } from './clear.js';
 import { filterCommandData } from './filter.js';
 import { autoplayCommandData } from './autoplay.js';
+import { lyricsCommandData } from './lyrics.js';
+import { replayCommandData } from './replay.js';
+import { previousCommandData } from './previous.js';
+import { stay247CommandData } from './stay247.js';
 
 /**
  * All real SlashCommandBuilder definitions for music module.
@@ -40,5 +44,9 @@ export const audioCommandData: readonly Command['data'][] = [
   clearCommandData,
   filterCommandData,
   autoplayCommandData,
+  lyricsCommandData,
+  replayCommandData,
+  previousCommandData,
+  stay247CommandData,
 ];
 

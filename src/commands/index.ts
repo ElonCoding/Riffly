@@ -19,6 +19,10 @@ import { makeRemoveCommand } from './remove.js';
 import { makeClearCommand } from './clear.js';
 import { makeFilterCommand } from './filter.js';
 import { makeAutoplayCommand } from './autoplay.js';
+import { makeLyricsCommand } from './lyrics.js';
+import { makeReplayCommand } from './replay.js';
+import { makePreviousCommand } from './previous.js';
+import { makeStay247Command } from './stay247.js';
 
 export * from './types.js';
 export * from './helpers.js';
@@ -41,6 +45,10 @@ export * from './remove.js';
 export * from './clear.js';
 export * from './filter.js';
 export * from './autoplay.js';
+export * from './lyrics.js';
+export * from './replay.js';
+export * from './previous.js';
+export * from './stay247.js';
 export * from './master-registry.js';
 
 /** Static commands (no dependencies). */
@@ -72,6 +80,10 @@ export function buildCommands(
     makeClearCommand(playerManager),
     makeFilterCommand(playerManager),
     makeAutoplayCommand(playerManager),
+    makeLyricsCommand(playerManager),
+    makeReplayCommand(playerManager),
+    makePreviousCommand(playerManager),
+    makeStay247Command(playerManager),
   ];
 }
 
