@@ -166,7 +166,7 @@ export function createFunCommands(): CommandDefinition[] {
         return;
       }
 
-      const board: Array<'X' | 'O' | null> = Array(9).fill(null);
+      const board: Array<'X' | 'O' | null> = Array<'X' | 'O' | null>(9).fill(null);
       const rows = buildTicTacToeRows(board);
       const embed = new EmbedBuilder()
         .setTitle('🎮 Tic-Tac-Toe Match')
@@ -565,7 +565,8 @@ export function createFunCommands(): CommandDefinition[] {
           time: 180_000,
         });
 
-        collector.on('collect', async (btnInt) => {
+        collector.on('collect', (btnInt) => {
+          void (async () => {
           if (btnInt.user.id !== interaction.user.id) {
             await btnInt.reply({
               content: '❌ Use `/meme` to spawn your own meme stream.',
@@ -616,7 +617,9 @@ export function createFunCommands(): CommandDefinition[] {
                 return;
               }
             }
-          } catch {}
+          } catch {
+            // fallback handled below
+          }
 
           // Fallback if API fails
           const fallbackList = curatedFallbacks[selectedSub] ?? curatedFallbacks.memes!;
@@ -631,16 +634,21 @@ export function createFunCommands(): CommandDefinition[] {
             embeds: [fallbackEmbed],
             components: [row],
           });
+          })();
         });
 
-        collector.on('end', async () => {
+        collector.on('end', () => {
+          void (async () => {
           try {
             const disabledRow = new ActionRowBuilder<ButtonBuilder>().addComponents(
               refreshButton.setDisabled(true),
               redditButton,
             );
             await interaction.editReply({ components: [disabledRow] }).catch(() => null);
-          } catch {}
+          } catch {
+            // ignore expired interaction
+          }
+          })();
         });
       }
     },
