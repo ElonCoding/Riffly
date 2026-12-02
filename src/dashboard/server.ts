@@ -152,7 +152,14 @@ export class RifflyDashboardServer {
 
       // Health check endpoint for host platforms (Render, Railway, Fly.io, etc.)
       if (method === 'GET' && (path === '/health' || path === '/')) {
-        this.sendJson(res, 200, { status: 'healthy', service: 'riffly' });
+        const mem = process.memoryUsage();
+        this.sendJson(res, 200, {
+          status: 'healthy',
+          service: 'riffly',
+          uptimeSeconds: Math.floor(process.uptime()),
+          memoryRssMb: Math.round(mem.rss / 1024 / 1024),
+          audioEngine: this.options.playerManager ? 'ready' : 'unattached',
+        });
         return;
       }
 
@@ -451,7 +458,7 @@ export class RifflyDashboardServer {
         totalBytes += buf.length;
         if (totalBytes > maxBytes) {
           settled = true;
-          req.destroy();
+          req.resume();
           reject(new PayloadTooLargeError());
           return;
         }
