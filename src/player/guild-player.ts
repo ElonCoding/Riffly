@@ -38,6 +38,7 @@ export class GuildPlayerManager extends EventEmitter {
   private readonly waitTimeouts = new Map<string, NodeJS.Timeout>();
   private readonly errorHistory = new Map<string, number[]>();
   private readonly textChannels = new Map<string, string>();
+  private readonly stay247Guilds = new Set<string>();
   private readonly client?: Client | undefined;
   public readonly engine: MusicEngine;
   private readonly waitTimeoutMs: number;
@@ -145,6 +146,9 @@ export class GuildPlayerManager extends EventEmitter {
 
   private armWaitTimeout(guildId: string): void {
     this.clearWaitTimeout(guildId);
+    if (this.stay247Guilds.has(guildId)) {
+      return;
+    }
     const timeout = setTimeout(() => {
       this.waitTimeouts.delete(guildId);
       void this.leave(guildId).catch((err) => {
@@ -569,6 +573,86 @@ export class GuildPlayerManager extends EventEmitter {
 
   clearUpcoming(guildId: string): void {
     this.clear(guildId);
+  }
+
+  replay(guildId: string): Promise<Track> {
+    return this.getMutex(guildId).runExclusive(async () => {
+      const queue = this.queues.get(guildId);
+      if (!queue?.current) {
+        throw RifflyError.notPlaying();
+      }
+      const track = queue.current;
+      await this.engine.play(guildId, track);
+      return track;
+    });
+  }
+
+  previous(guildId: string): Promise<Track | undefined> {
+    return this.getMutex(guildId).runExclusive(async () => {
+      const queue = this.queues.get(guildId);
+      if (!queue) {
+        throw RifflyError.notPlaying();
+      }
+      const prev = queue.previous();
+      if (!prev) {
+        return undefined;
+      }
+      this.clearWaitTimeout(guildId);
+      await this.engine.play(guildId, prev);
+      return prev;
+    });
+  }
+
+  moveTrack(guildId: string, fromOneBased: number, toOneBased: number): Track {
+    const queue = this.queues.get(guildId);
+    if (!queue || queue.isEmpty) {
+      throw RifflyError.emptyQueue();
+    }
+    if (
+      !Number.isInteger(fromOneBased) ||
+      fromOneBased < 1 ||
+      fromOneBased > queue.length ||
+      !Number.isInteger(toOneBased) ||
+      toOneBased < 1 ||
+      toOneBased > queue.length
+    ) {
+      throw RifflyError.invalidInput(`Track positions must be between 1 and ${queue.length}.`);
+    }
+    return queue.move(fromOneBased - 1, toOneBased - 1);
+  }
+
+  jumpTo(guildId: string, oneBasedIndex: number): Promise<Track> {
+    return this.getMutex(guildId).runExclusive(async () => {
+      const queue = this.queues.get(guildId);
+      if (!queue || queue.isEmpty) {
+        throw RifflyError.emptyQueue();
+      }
+      if (!Number.isInteger(oneBasedIndex) || oneBasedIndex < 1 || oneBasedIndex > queue.length) {
+        throw RifflyError.invalidInput(`Track index must be between 1 and ${queue.length}.`);
+      }
+      const target = queue.jumpTo(oneBasedIndex - 1);
+      this.clearWaitTimeout(guildId);
+      await this.engine.play(guildId, target);
+      return target;
+    });
+  }
+
+  setStay247(guildId: string, enabled: boolean): boolean {
+    if (enabled) {
+      this.stay247Guilds.add(guildId);
+      this.clearWaitTimeout(guildId);
+    } else {
+      this.stay247Guilds.delete(guildId);
+      const queue = this.queues.get(guildId);
+      if (!queue?.current && this.engine.getState(guildId) === 'idle') {
+        this.armWaitTimeout(guildId);
+      }
+    }
+    return enabled;
+  }
+
+  isStay247(guildId: string): boolean {
+    return this.stay247Guilds.has(guildId);
   }
 
   getPlaybackPosition(guildId: string): number {
