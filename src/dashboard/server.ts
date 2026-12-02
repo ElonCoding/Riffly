@@ -75,7 +75,16 @@ export class RifflyDashboardServer {
       return;
     }
 
-    const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
+    let url: URL;
+    try {
+      const hostHeader = typeof req.headers.host === 'string' && /^[\w.:-]+$/.test(req.headers.host)
+        ? req.headers.host
+        : 'localhost';
+      url = new URL(req.url ?? '/', `http://${hostHeader}`);
+    } catch {
+      this.sendJson(res, 400, { error: 'Malformed request URL.' });
+      return;
+    }
     const path = url.pathname;
     const method = req.method ?? 'GET';
 
@@ -303,8 +312,12 @@ export class RifflyDashboardServer {
       // Default: Not Found
       this.sendJson(res, 404, { error: 'Route not found.' });
     } catch (err: unknown) {
-      const errorMsg = err instanceof Error ? err.message : String(err);
-      this.sendJson(res, 500, { error: 'Internal Server Error', message: errorMsg });
+      if (err instanceof PayloadTooLargeError) {
+        this.sendJson(res, 413, { error: 'Payload too large.' });
+        return;
+      }
+      console.error('[Dashboard] Unhandled request error:', err instanceof Error ? err.message : err);
+      this.sendJson(res, 500, { error: 'Internal Server Error' });
     }
   }
 
@@ -317,24 +330,56 @@ export class RifflyDashboardServer {
     res.end(payload);
   }
 
-  private readJsonBody(req: IncomingMessage): Promise<Record<string, unknown> | null> {
-    return new Promise((resolve) => {
-      let data = '';
+  private readJsonBody(req: IncomingMessage, maxBytes = 64 * 1024): Promise<Record<string, unknown> | null> {
+    return new Promise((resolve, reject) => {
+      const chunks: Buffer[] = [];
+      let totalBytes = 0;
+      let settled = false;
+
       req.on('data', (chunk: Buffer | string) => {
-        data += chunk.toString();
+        if (settled) return;
+        const buf = typeof chunk === 'string' ? Buffer.from(chunk) : chunk;
+        totalBytes += buf.length;
+        if (totalBytes > maxBytes) {
+          settled = true;
+          req.destroy();
+          reject(new PayloadTooLargeError());
+          return;
+        }
+        chunks.push(buf);
       });
+
+      req.on('error', () => {
+        if (settled) return;
+        settled = true;
+        resolve(null);
+      });
+
       req.on('end', () => {
-        if (!data) {
+        if (settled) return;
+        settled = true;
+        if (chunks.length === 0) {
           resolve(null);
           return;
         }
         try {
-          const parsed = JSON.parse(data) as Record<string, unknown>;
-          resolve(parsed);
+          const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown;
+          if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            resolve(parsed as Record<string, unknown>);
+          } else {
+            resolve(null);
+          }
         } catch {
           resolve(null);
         }
       });
     });
+  }
+}
+
+class PayloadTooLargeError extends Error {
+  constructor() {
+    super('Payload too large');
+    this.name = 'PayloadTooLargeError';
   }
 }
