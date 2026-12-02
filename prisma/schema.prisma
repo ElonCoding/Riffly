@@ -562,3 +562,48 @@ model JailedMember {
   @@id([guildId, userId])
   @@map("jailed_members")
 }
+
+model SavedPlaylist {
+  id        String               @id @default(cuid())
+  userId    String
+  name      String
+  createdAt DateTime             @default(now())
+  updatedAt DateTime             @updatedAt
+  tracks    SavedPlaylistTrack[]
+
+  @@unique([userId, name])
+  @@index([userId])
+  @@map("saved_playlists")
+}
+
+model SavedPlaylistTrack {
+  id         String        @id @default(cuid())
+  playlistId String
+  position   Int
+  title      String
+  author     String
+  uri        String
+  identifier String
+  lengthMs   Int
+  artworkUrl String?
+  playlist   SavedPlaylist @relation(fields: [playlistId], references: [id], onDelete: Cascade)
+
+  @@index([playlistId, position])
+  @@map("saved_playlist_tracks")
+}
+
+model FavoriteTrack {
+  id         String   @id @default(cuid())
+  userId     String
+  title      String
+  author     String
+  uri        String
+  identifier String
+  lengthMs   Int
+  artworkUrl String?
+  createdAt  DateTime @default(now())
+
+  @@unique([userId, identifier])
+  @@index([userId])
+  @@map("favorite_tracks")
+}
