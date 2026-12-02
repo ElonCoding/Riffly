@@ -35,10 +35,14 @@ export class GeminiAiProvider implements IAiProvider {
         'You are the intelligent assistant for Riffly, a high-performance Discord music, moderation, and community bot. Be helpful, concise, friendly, and accurate. Do not mention other bot brands.';
 
       const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${this.apiKey}`,
+        'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent',
         {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': this.apiKey,
+          },
+          signal: AbortSignal.timeout(15_000),
           body: JSON.stringify({
             contents: [
               {
@@ -124,6 +128,14 @@ export class AiService {
         onCooldown: true,
         remainingSeconds,
       };
+    }
+
+    if (this.cooldowns.size > 5000) {
+      const cutoff = now - cooldownMs;
+      for (const [k, ts] of this.cooldowns) {
+        if (ts < cutoff) this.cooldowns.delete(k);
+      }
+      if (this.cooldowns.size > 5000) this.cooldowns.clear();
     }
 
     this.cooldowns.set(userId, now);
