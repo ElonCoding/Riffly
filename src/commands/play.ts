@@ -201,8 +201,9 @@ export function makePlayCommand(
 
             // Start live ticker on play response so progress bar and visualizer advance continuously
             let ticks = 0;
-            const ticker = setInterval(async () => {
-              ticks++;
+            const ticker = setInterval(() => {
+              void (async () => {
+                ticks++;
               if (ticks > 100) {
                 clearInterval(ticker);
                 return;
@@ -235,6 +236,7 @@ export function makePlayCommand(
               } catch {
                 clearInterval(ticker);
               }
+              })();
             }, 2500);
           } catch (trackErr: unknown) {
             const errMsg =

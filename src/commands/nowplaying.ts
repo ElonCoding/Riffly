@@ -53,7 +53,7 @@ export function buildNowPlayingEmbeds(
 
   // Up Next Embed
   const upcoming = state.upcoming;
-  let upNextDescription = '';
+  let upNextDescription: string;
   if (upcoming.length > 0) {
     const preview = upcoming.slice(0, 3);
     const lines = preview.map(
@@ -252,8 +252,9 @@ export function makeNowPlayingCommand(playerManager: GuildPlayerManager): Comman
 
       // Live ticker to update visualizer & progress bar continuously
       let tickCount = 0;
-      const interval = setInterval(async () => {
-        tickCount++;
+      const interval = setInterval(() => {
+        void (async () => {
+          tickCount++;
         if (tickCount > 100) {
           clearInterval(interval);
           return;
@@ -293,6 +294,7 @@ export function makeNowPlayingCommand(playerManager: GuildPlayerManager): Comman
         } catch {
           clearInterval(interval);
         }
+        })();
       }, 2500);
     },
   };
