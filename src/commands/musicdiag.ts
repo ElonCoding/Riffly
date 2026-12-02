@@ -4,6 +4,7 @@
  */
 
 import { EmbedBuilder, PermissionFlagsBits, SlashCommandBuilder } from 'discord.js';
+import { generateDependencyReport } from '@discordjs/voice';
 import type { Command } from './types.js';
 import type { GuildPlayerManager } from '../player/guild-player.js';
 import type { LavalinkMusicEngine } from '../audio/lavalink-engine.js';
@@ -191,6 +192,14 @@ export function makeMusicDiagCommand(
         ? issues.join('\n')
         : '✅ All diagnostics normal. Audio pipeline is healthy.';
 
+      const depLines = isNative
+        ? generateDependencyReport()
+            .split('\n')
+            .filter((l) => l.startsWith('- '))
+            .slice(0, 8)
+            .join('\n')
+        : 'Managed externally by Lavalink server';
+
       const embed = new EmbedBuilder()
         .setTitle('🩺 Riffly Audio Engine Diagnostics')
         .setColor(issues.length > 0 ? 0xffa500 : 0x57f287)
@@ -209,6 +218,7 @@ export function makeMusicDiagCommand(
           { name: '12. Backend Track Loaded', value: backendTrackText, inline: true },
           { name: '13. Voice Permissions', value: permissionsText, inline: false },
           { name: '14. Last Playback Error', value: lastErrorText, inline: false },
+          { name: '15. Native Voice Runtime', value: `\`\`\`\n${depLines}\n\`\`\``, inline: false },
           { name: '🔍 Diagnostic Summary & Actionable Steps', value: issuesText, inline: false },
         )
         .setFooter({ text: 'Riffly Diagnostics • No sensitive tokens are surfaced' })
