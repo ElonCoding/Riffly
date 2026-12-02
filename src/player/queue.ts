@@ -13,7 +13,9 @@ export const DEFAULT_QUEUE_LIMIT = 100;
 export type LoopMode = 'off' | 'track' | 'queue';
 
 export class GuildQueue {
+  private static readonly MAX_HISTORY = 25;
   private readonly _tracks: Track[] = [];
+  private readonly _history: Track[] = [];
   private _current: Track | undefined;
   private _loopMode: LoopMode = 'off';
   private _volume = 100;
@@ -25,6 +27,10 @@ export class GuildQueue {
 
   get current(): Track | undefined {
     return this._current;
+  }
+
+  get history(): readonly Track[] {
+    return this._history;
   }
 
   get upcoming(): readonly Track[] {
@@ -95,14 +101,71 @@ export class GuildQueue {
       this._tracks.push(finished);
     }
 
+    if (finished && this._loopMode !== 'track') {
+      this.pushHistory(finished);
+    }
+
     this._current = this._tracks.shift();
     return this._current;
   }
 
   /** Skip the current track and return the next one (ignores loop mode). */
   skip(): Track | undefined {
+    if (this._current) {
+      this.pushHistory(this._current);
+    }
     this._current = this._tracks.shift();
     return this._current;
+  }
+
+  /** Return to the most recently played track, pushing current back to the front of upcoming. */
+  previous(): Track | undefined {
+    const prev = this._history.pop();
+    if (!prev) {
+      return undefined;
+    }
+    if (this._current) {
+      this._tracks.unshift(this._current);
+    }
+    this._current = prev;
+    return prev;
+  }
+
+  /** Move a track from one 0-based upcoming index to another 0-based index. */
+  move(fromIndex: number, toIndex: number): Track {
+    if (!Number.isInteger(fromIndex) || fromIndex < 0 || fromIndex >= this._tracks.length) {
+      throw new RangeError(`Source index ${fromIndex} is out of bounds.`);
+    }
+    if (!Number.isInteger(toIndex) || toIndex < 0 || toIndex >= this._tracks.length) {
+      throw new RangeError(`Target index ${toIndex} is out of bounds.`);
+    }
+    const [item] = this._tracks.splice(fromIndex, 1);
+    this._tracks.splice(toIndex, 0, item!);
+    return item!;
+  }
+
+  /** Jump directly to a 0-based upcoming track, skipping earlier tracks into history. */
+  jumpTo(index: number): Track {
+    if (!Number.isInteger(index) || index < 0 || index >= this._tracks.length) {
+      throw new RangeError(`Target index ${index} is out of bounds.`);
+    }
+    if (this._current) {
+      this.pushHistory(this._current);
+    }
+    const skipped = this._tracks.splice(0, index);
+    for (const t of skipped) {
+      this.pushHistory(t);
+    }
+    const next = this._tracks.shift()!;
+    this._current = next;
+    return next;
+  }
+
+  private pushHistory(track: Track): void {
+    this._history.push(track);
+    if (this._history.length > GuildQueue.MAX_HISTORY) {
+      this._history.shift();
+    }
   }
 
   /**
