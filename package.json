@@ -35,7 +35,6 @@
     "lavalink-client": "^2.11.2",
     "libsodium-wrappers": "^0.8.4",
     "opusscript": "^0.0.8",
-    "play-dl": "^1.9.7",
     "prism-media": "^1.3.5",
     "youtubei.js": "^18.3.0"
   },
