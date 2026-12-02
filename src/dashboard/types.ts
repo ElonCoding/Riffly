@@ -12,6 +12,10 @@ import type {
 export interface DashboardServerOptions {
   port?: number;
   host?: string;
+  apiToken?: string;
+  allowedOrigin?: string;
+  rateLimitMaxRequests?: number;
+  rateLimitWindowMs?: number;
   client?: Client;
   playerManager?: GuildPlayerManager;
   guildRepository?: IGuildRepository;

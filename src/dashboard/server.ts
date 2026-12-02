@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, Server, ServerResponse } from 'node:http';
 import type { DashboardServerOptions } from './types.js';
 import { getDashboardHtml } from './portal.js';
@@ -64,8 +65,15 @@ export class RifflyDashboardServer {
    * Handles incoming HTTP requests and dispatches to appropriate route handlers.
    */
   public async handleRequest(req: IncomingMessage, res: ServerResponse): Promise<void> {
-    // CORS headers
-    res.setHeader('Access-Control-Allow-Origin', '*');
+    const allowedOrigin =
+      this.options.allowedOrigin ?? process.env.DASHBOARD_ALLOWED_ORIGIN ?? '*';
+
+    // Security & CORS headers
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    res.setHeader('Access-Control-Allow-Origin', allowedOrigin);
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PATCH, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
 
@@ -87,6 +95,23 @@ export class RifflyDashboardServer {
     }
     const path = url.pathname;
     const method = req.method ?? 'GET';
+
+    // Bearer token authentication for protected /api/* routes when configured
+    const configuredToken = (this.options.apiToken ?? process.env.DASHBOARD_API_TOKEN ?? '').trim();
+    const isPublicRoute =
+      path === '/' ||
+      path === '/health' ||
+      path === '/dashboard' ||
+      path === '/api/status' ||
+      path === '/api/docs' ||
+      path === '/api/openapi.json';
+
+    if (configuredToken.length > 0 && path.startsWith('/api/') && !isPublicRoute) {
+      if (!this.isAuthorized(req, configuredToken)) {
+        this.sendJson(res, 401, { error: 'Unauthorized: valid Bearer token required.' });
+        return;
+      }
+    }
 
     try {
       // Interactive Web Portal UI
@@ -319,6 +344,19 @@ export class RifflyDashboardServer {
       console.error('[Dashboard] Unhandled request error:', err instanceof Error ? err.message : err);
       this.sendJson(res, 500, { error: 'Internal Server Error' });
     }
+  }
+
+  private isAuthorized(req: IncomingMessage, expectedToken: string): boolean {
+    const authHeader = req.headers.authorization;
+    if (typeof authHeader !== 'string' || !authHeader.startsWith('Bearer ')) {
+      return false;
+    }
+    const provided = Buffer.from(authHeader.slice(7).trim(), 'utf8');
+    const expected = Buffer.from(expectedToken, 'utf8');
+    if (provided.length !== expected.length || provided.length === 0) {
+      return false;
+    }
+    return timingSafeEqual(provided, expected);
   }
 
   private sendJson(res: ServerResponse, status: number, data: unknown): void {
