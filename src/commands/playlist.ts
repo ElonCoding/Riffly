@@ -106,7 +106,11 @@ export function makePlaylistCommand(
       }
 
       try {
-        const userChannelId = resolveMemberVoiceChannelId(interaction);
+        const userChannelId = await resolveMemberVoiceChannelId(interaction);
+        if (!userChannelId) {
+          await interaction.editReply('❌ You must be in a voice channel to load a playlist.');
+          return;
+        }
         const botChannelId = getBotVoiceChannelId(interaction);
         if (botChannelId && botChannelId !== userChannelId) {
           await interaction.editReply('❌ You must be in the same voice channel as the bot.');
