@@ -940,7 +940,8 @@ export function createExtendedUtilityCommands(): CommandDefinition[] {
           time: 300_000,
         });
 
-        collector.on('collect', async (i) => {
+        collector.on('collect', (i) => {
+          void (async () => {
           if (i.user.id !== interaction.user.id) {
             await i.reply({
               content: '❌ Use `/help` yourself to open your own interactive operations matrix.',
@@ -977,13 +978,18 @@ export function createExtendedUtilityCommands(): CommandDefinition[] {
             embeds: [updatedEmbed],
             components: buildHelpActionRows(nextTab),
           });
+          })();
         });
 
-        collector.on('end', async () => {
+        collector.on('end', () => {
+          void (async () => {
           try {
             const disabledRows = buildHelpActionRows('overview', true);
             await interaction.editReply({ components: disabledRows }).catch(() => null);
-          } catch {}
+          } catch {
+            // ignore expired interaction
+          }
+          })();
         });
       }
     },

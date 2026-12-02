@@ -321,7 +321,7 @@ export function createBot(config: AppConfig, options: BotOptions = {}): RifflyBo
             .getModuleConfig(message.guild.id, 'leveling')
             .catch(() => null);
           if (!modConfig || modConfig.enabled !== false) {
-            const settings = modConfig?.settings as Record<string, unknown> | undefined;
+            const settings = modConfig?.settings;
             let levelUpChannel: TextChannel | undefined;
             if (settings?.levelUpChannelId && typeof settings.levelUpChannelId === 'string') {
               const ch = message.guild.channels.cache.get(settings.levelUpChannelId);
@@ -362,7 +362,7 @@ export function createBot(config: AppConfig, options: BotOptions = {}): RifflyBo
             .getModuleConfig(guild.id, 'leveling')
             .catch(() => null);
           if (modConfig && modConfig.enabled === false) continue;
-          const settings = modConfig?.settings as Record<string, unknown> | undefined;
+          const settings = modConfig?.settings;
 
           let levelUpChannel: TextChannel | undefined;
           if (settings?.levelUpChannelId && typeof settings.levelUpChannelId === 'string') {

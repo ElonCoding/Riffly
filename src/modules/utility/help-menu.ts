@@ -417,7 +417,7 @@ export function buildHelpCategoryEmbed(
 }
 
 export function buildHelpActionRows(
-  activeTab: 'overview' | 'main' | 'extra' | string = 'overview',
+  activeTab = 'overview',
   disabled = false,
 ): ActionRowBuilder<ButtonBuilder | StringSelectMenuBuilder>[] {
   const isMainTab = activeTab === 'main';

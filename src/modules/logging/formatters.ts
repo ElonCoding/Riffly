@@ -283,7 +283,18 @@ export function formatCommandLogEmbed(interaction: {
 }): EmbedBuilder {
   const optionsStr =
     interaction.options?.data
-      ?.map((o) => `${o.name}:${String(o.value ?? '')}`)
+      ?.map((o) => {
+        const val =
+          typeof o.value === 'string' ||
+          typeof o.value === 'number' ||
+          typeof o.value === 'boolean' ||
+          typeof o.value === 'bigint'
+            ? String(o.value)
+            : o.value && typeof o.value === 'object'
+              ? JSON.stringify(o.value)
+              : '';
+        return `${o.name}:${val}`;
+      })
       .join(' ') || '';
 
   return new EmbedBuilder()

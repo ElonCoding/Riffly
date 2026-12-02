@@ -2,7 +2,6 @@ import {
   ChannelType,
   EmbedBuilder,
   type Guild,
-  type TextChannel,
 } from 'discord.js';
 import { getPrismaClient } from '../../database/client.js';
 
@@ -134,9 +133,9 @@ export class LoggingService implements ILoggingStore {
         channel &&
         channel.type === ChannelType.GuildText &&
         'send' in channel &&
-        typeof (channel as TextChannel).send === 'function'
+        typeof channel.send === 'function'
       ) {
-        await (channel as TextChannel).send({ embeds: [embed] }).catch(() => null);
+        await channel.send({ embeds: [embed] }).catch(() => null);
       }
     } catch {
       // Suppress delivery errors to prevent bot disruption
