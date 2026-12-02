@@ -20,6 +20,7 @@ function serializeWithBigInt(data: unknown): string {
 export class RifflyDashboardServer {
   private server: Server | null = null;
   private readonly options: DashboardServerOptions;
+  private readonly rateLimitBuckets = new Map<string, { count: number; resetAt: number }>();
 
   constructor(options: DashboardServerOptions = {}) {
     this.options = options;
@@ -95,6 +96,11 @@ export class RifflyDashboardServer {
     }
     const path = url.pathname;
     const method = req.method ?? 'GET';
+
+    // Rate limiting on /api/* endpoints
+    if (path.startsWith('/api/') && !this.checkRateLimit(req, res)) {
+      return;
+    }
 
     // Bearer token authentication for protected /api/* routes when configured
     const configuredToken = (this.options.apiToken ?? process.env.DASHBOARD_API_TOKEN ?? '').trim();
@@ -191,6 +197,11 @@ export class RifflyDashboardServer {
         const guildId = guildMatch[1] ?? '';
         const subPath = guildMatch[2] ?? '';
 
+        if (!/^[a-zA-Z0-9_-]{1,64}$/.test(guildId)) {
+          this.sendJson(res, 400, { error: 'Invalid guild identifier.' });
+          return;
+        }
+
         // 3. GET /api/guilds/:guildId
         if (method === 'GET' && subPath === '') {
           const client = this.options.client;
@@ -222,8 +233,19 @@ export class RifflyDashboardServer {
         if (method === 'PATCH' && subPath === '/settings') {
           const body = await this.readJsonBody(req);
           if (body && typeof body === 'object') {
-            const prefix = typeof body.prefix === 'string' ? body.prefix : undefined;
-            const locale = typeof body.locale === 'string' ? body.locale : undefined;
+            const prefix = typeof body.prefix === 'string' ? body.prefix.trim() : undefined;
+            const locale = typeof body.locale === 'string' ? body.locale.trim() : undefined;
+
+            // eslint-disable-next-line no-control-regex
+            if (prefix !== undefined && (prefix.length === 0 || prefix.length > 10 || /[\u0000-\u001F\u007F]/.test(prefix))) {
+              this.sendJson(res, 400, { error: 'Invalid prefix: must be 1-10 printable characters.' });
+              return;
+            }
+            if (locale !== undefined && !/^[a-zA-Z0-9_-]{2,10}$/.test(locale)) {
+              this.sendJson(res, 400, { error: 'Invalid locale format.' });
+              return;
+            }
+
             const updated = await this.options.guildRepository?.saveSettings(guildId, {
               ...(prefix !== undefined ? { prefix } : {}),
               ...(locale !== undefined ? { locale } : {}),
@@ -284,14 +306,30 @@ export class RifflyDashboardServer {
               await playerManager.stop(guildId);
               break;
             case 'seek':
-              if (body && typeof body.positionMs === 'number') {
-                await playerManager.seek(guildId, body.positionMs);
+              if (
+                !body ||
+                typeof body.positionMs !== 'number' ||
+                !Number.isFinite(body.positionMs) ||
+                body.positionMs < 0 ||
+                body.positionMs > 86_400_000
+              ) {
+                this.sendJson(res, 400, { error: 'Invalid positionMs: must be between 0 and 86400000.' });
+                return;
               }
+              await playerManager.seek(guildId, Math.floor(body.positionMs));
               break;
             case 'volume':
-              if (body && typeof body.volume === 'number') {
-                await playerManager.setVolume(guildId, body.volume);
+              if (
+                !body ||
+                typeof body.volume !== 'number' ||
+                !Number.isFinite(body.volume) ||
+                body.volume < 0 ||
+                body.volume > 200
+              ) {
+                this.sendJson(res, 400, { error: 'Invalid volume: must be between 0 and 200.' });
+                return;
               }
+              await playerManager.setVolume(guildId, Math.round(body.volume));
               break;
             default:
               this.sendJson(res, 400, { error: `Unknown music action: "${action}"` });
@@ -344,6 +382,39 @@ export class RifflyDashboardServer {
       console.error('[Dashboard] Unhandled request error:', err instanceof Error ? err.message : err);
       this.sendJson(res, 500, { error: 'Internal Server Error' });
     }
+  }
+
+  private checkRateLimit(req: IncomingMessage, res: ServerResponse): boolean {
+    const maxRequests = this.options.rateLimitMaxRequests ?? 120;
+    const windowMs = this.options.rateLimitWindowMs ?? 60_000;
+    const ip = req.socket?.remoteAddress ?? 'unknown';
+    const now = Date.now();
+
+    if (this.rateLimitBuckets.size > 2000) {
+      for (const [key, bucket] of this.rateLimitBuckets) {
+        if (bucket.resetAt <= now) {
+          this.rateLimitBuckets.delete(key);
+        }
+      }
+      if (this.rateLimitBuckets.size > 2000) {
+        this.rateLimitBuckets.clear();
+      }
+    }
+
+    const existing = this.rateLimitBuckets.get(ip);
+    if (!existing || existing.resetAt <= now) {
+      this.rateLimitBuckets.set(ip, { count: 1, resetAt: now + windowMs });
+      return true;
+    }
+
+    existing.count += 1;
+    if (existing.count > maxRequests) {
+      const retryAfterSec = Math.max(1, Math.ceil((existing.resetAt - now) / 1000));
+      res.setHeader('Retry-After', String(retryAfterSec));
+      this.sendJson(res, 429, { error: 'Too many requests. Please slow down.' });
+      return false;
+    }
+    return true;
   }
 
   private isAuthorized(req: IncomingMessage, expectedToken: string): boolean {
