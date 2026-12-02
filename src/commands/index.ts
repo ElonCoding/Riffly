@@ -23,6 +23,7 @@ import { makeLyricsCommand } from './lyrics.js';
 import { makeReplayCommand } from './replay.js';
 import { makePreviousCommand } from './previous.js';
 import { makeStay247Command } from './stay247.js';
+import { makePlaylistCommand } from './playlist.js';
 
 export * from './types.js';
 export * from './helpers.js';
@@ -49,6 +50,7 @@ export * from './lyrics.js';
 export * from './replay.js';
 export * from './previous.js';
 export * from './stay247.js';
+export * from './playlist.js';
 export * from './master-registry.js';
 
 /** Static commands (no dependencies). */
@@ -84,6 +86,7 @@ export function buildCommands(
     makeReplayCommand(playerManager),
     makePreviousCommand(playerManager),
     makeStay247Command(playerManager),
+    makePlaylistCommand(playerManager),
   ];
 }
 

@@ -21,6 +21,7 @@ import { lyricsCommandData } from './lyrics.js';
 import { replayCommandData } from './replay.js';
 import { previousCommandData } from './previous.js';
 import { stay247CommandData } from './stay247.js';
+import { playlistCommandData } from './playlist.js';
 
 /**
  * All real SlashCommandBuilder definitions for music module.
@@ -48,5 +49,6 @@ export const audioCommandData: readonly Command['data'][] = [
   replayCommandData,
   previousCommandData,
   stay247CommandData,
+  playlistCommandData,
 ];
 
