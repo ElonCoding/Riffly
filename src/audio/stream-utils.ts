@@ -114,17 +114,38 @@ export function getFfmpegFilterArgs(preset: AudioFilterPreset): string[] {
 }
 
 /**
+ * Checks whether a URL has a hostname matching one of the allowed domains
+ * (exact match or subdomain). Returns false for malformed URLs.
+ */
+export function isAllowedHost(urlOrStr: URL | string, allowedDomains: readonly string[]): boolean {
+  let rawHost: string;
+  if (urlOrStr instanceof URL) {
+    rawHost = urlOrStr.hostname;
+  } else {
+    try {
+      rawHost = new URL(urlOrStr).hostname;
+    } catch {
+      return false;
+    }
+  }
+
+  const host = rawHost.toLowerCase().replace(/\.$/, '');
+  if (!host) return false;
+
+  return allowedDomains.some((domain) => host === domain || host.endsWith(`.${domain}`));
+}
+
+/**
  * Extracts a 11-character YouTube video ID from standard watch, short, or shorts URLs.
  */
 export function extractYouTubeVideoId(rawUrl: string): string | null {
   try {
     const parsed = new URL(rawUrl);
-    const host = parsed.hostname.toLowerCase();
-    if (host === 'youtu.be') {
+    if (isAllowedHost(parsed, ['youtu.be'])) {
       const id = parsed.pathname.slice(1).split('/')[0];
       return id && /^[a-zA-Z0-9_-]{11}$/.test(id) ? id : null;
     }
-    if (host.includes('youtube.com')) {
+    if (isAllowedHost(parsed, ['youtube.com'])) {
       const v = parsed.searchParams.get('v');
       if (v && /^[a-zA-Z0-9_-]{11}$/.test(v)) return v;
       const shortsMatch = parsed.pathname.match(/^\/(?:shorts|embed|live)\/([a-zA-Z0-9_-]{11})/);
