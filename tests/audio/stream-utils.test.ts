@@ -3,6 +3,7 @@ import {
   assertSafeStreamUrl,
   extractYouTubeVideoId,
   getFfmpegFilterArgs,
+  isAllowedHost,
   isPrivateOrLoopbackHost,
   resolveFfmpegPath,
 } from '../../src/audio/stream-utils.js';
@@ -44,5 +45,17 @@ describe('audio/stream-utils', () => {
     expect(extractYouTubeVideoId('https://youtu.be/dQw4w9WgXcQ?t=10')).toBe('dQw4w9WgXcQ');
     expect(extractYouTubeVideoId('https://www.youtube.com/shorts/dQw4w9WgXcQ')).toBe('dQw4w9WgXcQ');
     expect(extractYouTubeVideoId('https://open.spotify.com/track/123')).toBeNull();
+    expect(extractYouTubeVideoId('https://evil-youtube.com/watch?v=dQw4w9WgXcQ')).toBeNull();
+    expect(extractYouTubeVideoId('https://youtube.com.evil.com/watch?v=dQw4w9WgXcQ')).toBeNull();
+  });
+
+  it('validates allowed hostnames without substring bypasses', () => {
+    expect(isAllowedHost('https://open.spotify.com/track/123', ['spotify.com'])).toBe(true);
+    expect(isAllowedHost(new URL('https://music.youtube.com/watch?v=abc'), ['youtube.com'])).toBe(true);
+    expect(isAllowedHost('https://youtube.com./watch?v=abc', ['youtube.com'])).toBe(true);
+    expect(isAllowedHost('https://evil.com/?open.spotify.com', ['spotify.com'])).toBe(false);
+    expect(isAllowedHost('https://spotify.com.evil.com/track/123', ['spotify.com'])).toBe(false);
+    expect(isAllowedHost('https://evil-youtube.com/', ['youtube.com'])).toBe(false);
+    expect(isAllowedHost('not-a-url', ['youtube.com'])).toBe(false);
   });
 });
