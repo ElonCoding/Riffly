@@ -22,8 +22,35 @@ const MIME_TYPES = {
 };
 
 const PUBLIC_ROOT = path.resolve(PUBLIC_DIR);
+const INDEX_PATH = path.join(PUBLIC_ROOT, 'index.html');
 
-const server = http.createServer((req, res) => {
+/**
+ * Safely opens, stats (via the open file descriptor to prevent TOCTOU races),
+ * and serves a static file. Returns false if the path does not exist or is not a regular file.
+ */
+async function serveFile(res, targetPath, contentType) {
+  let handle;
+  try {
+    handle = await fs.promises.open(targetPath, 'r');
+    const stats = await handle.stat();
+    if (!stats.isFile()) {
+      return false;
+    }
+    const content = await handle.readFile();
+    res.writeHead(200, { 'Content-Type': contentType });
+    res.end(content);
+    return true;
+  } catch (err) {
+    if (err && (err.code === 'ENOENT' || err.code === 'ENOTDIR' || err.code === 'EISDIR')) {
+      return false;
+    }
+    throw err;
+  } finally {
+    await handle?.close();
+  }
+}
+
+const server = http.createServer(async (req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'no-referrer');
@@ -53,35 +80,25 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  fs.stat(filePath, (err, stats) => {
-    if (err || !stats.isFile()) {
-      // Fallback to index.html for SPA routing
-      const indexPath = path.join(PUBLIC_DIR, 'index.html');
-      fs.readFile(indexPath, (readErr, content) => {
-        if (readErr) {
-          res.writeHead(404, { 'Content-Type': 'text/plain' });
-          res.end('404 Not Found');
-          return;
-        }
-        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-        res.end(content);
-      });
+  const ext = path.extname(filePath).toLowerCase();
+  const contentType = MIME_TYPES[ext] || 'application/octet-stream';
+
+  try {
+    if (await serveFile(res, filePath, contentType)) {
       return;
     }
-
-    const ext = path.extname(filePath).toLowerCase();
-    const contentType = MIME_TYPES[ext] || 'application/octet-stream';
-
-    fs.readFile(filePath, (readErr, content) => {
-      if (readErr) {
-        res.writeHead(500, { 'Content-Type': 'text/plain' });
-        res.end('500 Internal Server Error');
-        return;
-      }
-      res.writeHead(200, { 'Content-Type': contentType });
-      res.end(content);
-    });
-  });
+    // Fallback to index.html for SPA routing
+    if (await serveFile(res, INDEX_PATH, 'text/html; charset=utf-8')) {
+      return;
+    }
+    res.writeHead(404, { 'Content-Type': 'text/plain' });
+    res.end('404 Not Found');
+  } catch {
+    if (!res.headersSent) {
+      res.writeHead(500, { 'Content-Type': 'text/plain' });
+      res.end('500 Internal Server Error');
+    }
+  }
 });
 
 server.listen(PORT, HOST, () => {
