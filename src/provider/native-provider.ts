@@ -9,7 +9,7 @@ import type { Track } from '../audio/types.js';
 import { Innertube } from 'youtubei.js';
 import { Ytdl } from '@distube/ytdl-core';
 import { RifflyError } from '../errors.js';
-import { extractYouTubeVideoId } from '../audio/stream-utils.js';
+import { extractYouTubeVideoId, isAllowedHost } from '../audio/stream-utils.js';
 
 /**
  * Native audio track provider using youtubei.js (Innertube), @distube/ytdl-core,
@@ -101,12 +101,12 @@ export class NativeProvider implements SearchableProvider, TrackUrlProvider, Pla
     const urlStr = url.toString();
 
     // 1. Spotify Track
-    if (urlStr.includes('spotify.com')) {
+    if (isAllowedHost(url, ['spotify.com'])) {
       return this.resolveSpotifyTrack(urlStr);
     }
 
     // 2. Apple Music Track
-    if (urlStr.includes('music.apple.com')) {
+    if (isAllowedHost(url, ['music.apple.com'])) {
       return this.resolveAppleMusicTrack(url);
     }
 
@@ -136,7 +136,7 @@ export class NativeProvider implements SearchableProvider, TrackUrlProvider, Pla
     }
 
     try {
-      if (urlStr.includes('youtube.com') || urlStr.includes('youtu.be')) {
+      if (isAllowedHost(url, ['youtube.com', 'youtu.be'])) {
         const info = await this.ytdl.getInfo(urlStr);
         return {
           encoded: urlStr,
@@ -164,12 +164,12 @@ export class NativeProvider implements SearchableProvider, TrackUrlProvider, Pla
     const urlStr = url.toString();
 
     // 1. Spotify Playlist or Album
-    if (urlStr.includes('spotify.com')) {
+    if (isAllowedHost(url, ['spotify.com'])) {
       return this.resolveSpotifyPlaylist(urlStr, itemLimit);
     }
 
     // 2. Apple Music Album or Playlist
-    if (urlStr.includes('music.apple.com')) {
+    if (isAllowedHost(url, ['music.apple.com'])) {
       return this.resolveAppleMusicPlaylist(url, itemLimit);
     }
 
