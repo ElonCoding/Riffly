@@ -28,6 +28,7 @@ import { RifflyError } from '../errors.js';
 import {
   assertSafeStreamUrl,
   getFfmpegFilterArgs,
+  isAllowedHost,
   resolveFfmpegPath,
 } from './stream-utils.js';
 
@@ -211,11 +212,22 @@ export class NativeVoiceMusicEngine extends EventEmitter implements MusicEngine 
         ? track.identifier
         : `https://www.youtube.com/watch?v=${track.identifier}`);
 
+    let parsedTarget: URL | null = null;
+    if (!targetUrl.startsWith('ytsearch:')) {
+      try {
+        parsedTarget = new URL(targetUrl);
+      } catch {
+        parsedTarget = null;
+      }
+    }
+
     const needsSearchResolution =
       targetUrl.startsWith('ytsearch:') ||
-      targetUrl.includes('results?search_query=') ||
-      targetUrl.includes('open.spotify.com') ||
-      targetUrl.includes('music.apple.com');
+      (parsedTarget !== null &&
+        ((isAllowedHost(parsedTarget, ['youtube.com']) &&
+          parsedTarget.pathname === '/results' &&
+          parsedTarget.searchParams.has('search_query')) ||
+          isAllowedHost(parsedTarget, ['open.spotify.com', 'music.apple.com'])));
 
     if (needsSearchResolution) {
       const query =
@@ -301,7 +313,7 @@ export class NativeVoiceMusicEngine extends EventEmitter implements MusicEngine 
       const targetUrl = await this.resolvePlayableUrl(track);
       let audioStream: Readable;
 
-      if (targetUrl.includes('youtube.com') || targetUrl.includes('youtu.be')) {
+      if (isAllowedHost(targetUrl, ['youtube.com', 'youtu.be'])) {
         audioStream = this.createYouTubeStream(targetUrl);
       } else {
         const safeUrl = assertSafeStreamUrl(targetUrl);
